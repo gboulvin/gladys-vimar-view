@@ -12,6 +12,18 @@ the notes of the version's GitHub Release.
 
 ### Added
 
-- First version of the Vimar View integration, created from the Gladys JavaScript template.
+- Vimar View integration: lights, dimmers, plugs and shutters of a Vimar By-me / VIEW installation, read and controlled locally through its web server (address, port, credentials, refresh interval in the configuration).
+- Scene triggers: device state changed, Vimar web server lost, Vimar web server back.
+- Scene actions: turn a device on or off, move a shutter, refresh Vimar states.
+- Dashboard widget: Vimar status (connection, device count, refresh button).
+- Documentation and manifest texts in English, French, German and Spanish; new cover image.
+
+### Removed
+
+- The template's demo devices, weather example, scene entries and widget.
+
+### Changed
+
+- `@gladysassistant/integration-sdk` checked: already at the latest version (0.16.1).
 
 [Unreleased]: https://github.com/gboulvin/gladys-vimar-view/commits/main
