@@ -26,4 +26,8 @@ the notes of the version's GitHub Release.
 
 - `@gladysassistant/integration-sdk` checked: already at the latest version (0.16.1).
 
+### Fixed
+
+- Manifest: the `host` and `username` configuration fields use the `string` type, as the store requires (it rejected `text`).
+
 [Unreleased]: https://github.com/gboulvin/gladys-vimar-view/commits/main
