@@ -33,7 +33,7 @@
     },
     {
       "key": "host",
-      "type": "text",
+      "type": "string",
       "label": {
         "en": "Address",
         "fr": "Adresse",
@@ -70,7 +70,7 @@
     },
     {
       "key": "username",
-      "type": "text",
+      "type": "string",
       "label": {
         "en": "User name",
         "fr": "Nom d'utilisateur",
