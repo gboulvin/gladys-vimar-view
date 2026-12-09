@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-09
+
 ### Added
 
 - Vimar View integration: lights, dimmers, plugs and shutters of a Vimar By-me / VIEW installation, read and controlled locally through its web server (address, port, credentials, refresh interval in the configuration).
@@ -30,4 +32,5 @@ the notes of the version's GitHub Release.
 
 - Manifest: the `host` and `username` configuration fields use the `string` type, as the store requires (it rejected `text`).
 
-[Unreleased]: https://github.com/gboulvin/gladys-vimar-view/commits/main
+[Unreleased]: https://github.com/gboulvin/gladys-vimar-view/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/gboulvin/gladys-vimar-view/releases/tag/v1.1.0
