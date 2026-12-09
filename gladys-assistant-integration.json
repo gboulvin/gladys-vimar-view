@@ -3,147 +3,222 @@
   "type": "device",
   "name": "Vimar View",
   "description": {
-    "en": "Domotique Vimar (Italie)",
-    "fr": "Intégration Vimar View pour Gladys Assistant.",
-    "de": "Vimar View-Integration für Gladys Assistant.",
-    "es": "Integración de Vimar View para Gladys Assistant."
+    "en": "Control your local Vimar By-me / VIEW home automation",
+    "fr": "Pilotez votre domotique Vimar By-me / VIEW en local",
+    "de": "Steuern Sie Ihre Vimar By-me / VIEW Hausautomation lokal",
+    "es": "Controle su domótica Vimar By-me / VIEW en local"
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/gboulvin/gladys-vimar-view:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/gboulvin/gladys-vimar-view/main/cover.png",
   "categories": ["lighting", "protocols"],
-  "transports": ["local", "cloud"],
+  "transports": ["local"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
-      "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+      "label": {
+        "en": "Web server",
+        "fr": "Serveur web",
+        "de": "Webserver",
+        "es": "Servidor web"
       },
-      "links": [
-        {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
-        }
-      ]
+      "description": {
+        "en": "Address and account of the Vimar By-me / VIEW web server on your home network.",
+        "fr": "Adresse et compte du serveur web Vimar By-me / VIEW de votre réseau local.",
+        "de": "Adresse und Konto des Vimar By-me / VIEW Webservers in Ihrem Heimnetz.",
+        "es": "Dirección y cuenta del servidor web Vimar By-me / VIEW de su red local."
+      }
     },
     {
-      "key": "latitude",
+      "key": "host",
+      "type": "text",
+      "label": {
+        "en": "Address",
+        "fr": "Adresse",
+        "de": "Adresse",
+        "es": "Dirección"
+      },
+      "description": {
+        "en": "IP address or name of the web server.",
+        "fr": "Adresse IP ou nom du serveur web.",
+        "de": "IP-Adresse oder Name des Webservers.",
+        "es": "Dirección IP o nombre del servidor web."
+      },
+      "placeholder": {
+        "en": "e.g. 192.168.1.50",
+        "fr": "ex. 192.168.1.50",
+        "de": "z. B. 192.168.1.50",
+        "es": "p. ej. 192.168.1.50"
+      },
+      "required": true
+    },
+    {
+      "key": "port",
       "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "label": {
+        "en": "HTTPS port",
+        "fr": "Port HTTPS",
+        "de": "HTTPS-Port",
+        "es": "Puerto HTTPS"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
-    },
-    {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
-      },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
-    },
-    {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
       "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
+      "default": 443,
+      "min": 1,
+      "max": 65535
+    },
+    {
+      "key": "username",
+      "type": "text",
+      "label": {
+        "en": "User name",
+        "fr": "Nom d'utilisateur",
+        "de": "Benutzername",
+        "es": "Usuario"
+      },
+      "required": true
+    },
+    {
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
+      },
+      "required": true
     },
     {
       "key": "poll_frequency",
       "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
       "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
+        "en": "How often states are read, in seconds (one minute minimum).",
+        "fr": "Fréquence de lecture des états, en secondes (une minute minimum).",
+        "de": "Wie oft Status gelesen werden, in Sekunden (mindestens eine Minute).",
+        "es": "Frecuencia de lectura de los estados, en segundos (mínimo un minuto)."
       },
       "required": false,
-      "default": 300,
+      "default": 60,
       "min": 60,
       "max": 3600
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection and find devices",
+        "fr": "Tester la connexion et chercher les appareils",
+        "de": "Verbindung testen und Geräte suchen",
+        "es": "Probar la conexión y buscar dispositivos"
+      },
       "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "device_changed",
+      "label": {
+        "en": "Device state changed",
+        "fr": "État d'un appareil modifié",
+        "de": "Gerätestatus geändert",
+        "es": "Estado de un dispositivo cambiado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "A Vimar device changed state (wall switch, Vimar app...).",
+        "fr": "Un appareil Vimar a changé d'état (interrupteur, appli Vimar...).",
+        "de": "Ein Vimar-Gerät hat den Status geändert (Schalter, Vimar-App ...).",
+        "es": "Un dispositivo Vimar cambió de estado (interruptor, app de Vimar...)."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
-        },
-        {
-          "key": "target",
-          "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
-          "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
-          ]
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          }
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "device_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Device name",
+            "fr": "Nom de l'appareil",
+            "de": "Gerätename",
+            "es": "Nombre del dispositivo"
+          }
+        },
+        {
+          "key": "value",
+          "type": "number",
+          "label": {
+            "en": "New value",
+            "fr": "Nouvelle valeur",
+            "de": "Neuer Wert",
+            "es": "Nuevo valor"
+          }
         }
       ]
+    },
+    {
+      "key": "connection_lost",
+      "label": {
+        "en": "Vimar web server lost",
+        "fr": "Serveur Vimar injoignable",
+        "de": "Vimar-Webserver nicht erreichbar",
+        "es": "Servidor Vimar inaccesible"
+      },
+      "description": {
+        "en": "The web server stopped answering.",
+        "fr": "Le serveur web ne répond plus.",
+        "de": "Der Webserver antwortet nicht mehr.",
+        "es": "El servidor web ya no responde."
+      }
+    },
+    {
+      "key": "connection_restored",
+      "label": {
+        "en": "Vimar web server back",
+        "fr": "Serveur Vimar de nouveau joignable",
+        "de": "Vimar-Webserver wieder erreichbar",
+        "es": "Servidor Vimar de nuevo accesible"
+      },
+      "description": {
+        "en": "The web server answers again.",
+        "fr": "Le serveur web répond de nouveau.",
+        "de": "Der Webserver antwortet wieder.",
+        "es": "El servidor web vuelve a responder."
+      }
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
+      "key": "set_power",
+      "label": {
+        "en": "Turn a device on or off",
+        "fr": "Allumer ou éteindre un appareil",
+        "de": "Gerät ein- oder ausschalten",
+        "es": "Encender o apagar un dispositivo"
+      },
       "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+        "en": "Switch a Vimar light, dimmer or plug.",
+        "fr": "Commande une lumière, un variateur ou une prise Vimar.",
+        "de": "Schaltet ein Vimar-Licht, einen Dimmer oder eine Steckdose.",
+        "es": "Controla una luz, regulador o enchufe Vimar."
       },
       "timeout_seconds": 15,
       "fields": [
@@ -151,26 +226,186 @@
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          },
           "required": true
+        },
+        {
+          "key": "state",
+          "type": "select",
+          "required": true,
+          "default": "on",
+          "label": {
+            "en": "State",
+            "fr": "État",
+            "de": "Zustand",
+            "es": "Estado"
+          },
+          "options": [
+            {
+              "value": "on",
+              "label": {
+                "en": "On",
+                "fr": "Allumé",
+                "de": "Ein",
+                "es": "Encendido"
+              }
+            },
+            {
+              "value": "off",
+              "label": {
+                "en": "Off",
+                "fr": "Éteint",
+                "de": "Aus",
+                "es": "Apagado"
+              }
+            }
+          ]
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "done",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Command sent",
+            "fr": "Commande envoyée",
+            "de": "Befehl gesendet",
+            "es": "Orden enviada"
+          }
+        }
+      ]
+    },
+    {
+      "key": "move_shutter",
+      "label": {
+        "en": "Move a shutter",
+        "fr": "Piloter un volet",
+        "de": "Rollladen steuern",
+        "es": "Mover una persiana"
+      },
+      "description": {
+        "en": "Open, close or stop a Vimar shutter.",
+        "fr": "Ouvre, ferme ou arrête un volet Vimar.",
+        "de": "Öffnet, schließt oder stoppt einen Vimar-Rollladen.",
+        "es": "Abre, cierra o detiene una persiana Vimar."
+      },
+      "timeout_seconds": 15,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Device",
+            "fr": "Appareil",
+            "de": "Gerät",
+            "es": "Dispositivo"
+          },
+          "required": true
+        },
+        {
+          "key": "movement",
+          "type": "select",
+          "required": true,
+          "default": "open",
+          "label": {
+            "en": "Movement",
+            "fr": "Mouvement",
+            "de": "Bewegung",
+            "es": "Movimiento"
+          },
+          "options": [
+            {
+              "value": "open",
+              "label": {
+                "en": "Open",
+                "fr": "Ouvrir",
+                "de": "Öffnen",
+                "es": "Abrir"
+              }
+            },
+            {
+              "value": "close",
+              "label": {
+                "en": "Close",
+                "fr": "Fermer",
+                "de": "Schließen",
+                "es": "Cerrar"
+              }
+            },
+            {
+              "value": "stop",
+              "label": {
+                "en": "Stop",
+                "fr": "Arrêter",
+                "de": "Stoppen",
+                "es": "Detener"
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "key": "done",
+          "type": "boolean",
+          "label": {
+            "en": "Command sent",
+            "fr": "Commande envoyée",
+            "de": "Befehl gesendet",
+            "es": "Orden enviada"
+          }
+        }
+      ]
+    },
+    {
+      "key": "refresh_states",
+      "label": {
+        "en": "Refresh Vimar states",
+        "fr": "Rafraîchir les états Vimar",
+        "de": "Vimar-Status aktualisieren",
+        "es": "Actualizar estados Vimar"
+      },
+      "description": {
+        "en": "Read the state of every device now.",
+        "fr": "Lit l'état de tous les appareils maintenant.",
+        "de": "Liest jetzt den Status aller Geräte.",
+        "es": "Lee ahora el estado de todos los dispositivos."
+      },
+      "timeout_seconds": 15,
+      "outputs": [
+        {
+          "key": "devices_updated",
+          "type": "number",
+          "label": {
+            "en": "Devices updated",
+            "fr": "Appareils mis à jour",
+            "de": "Aktualisierte Geräte",
+            "es": "Dispositivos actualizados"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
+      "key": "vimar_status",
+      "label": {
+        "en": "Vimar status",
+        "fr": "État de Vimar",
+        "de": "Vimar-Status",
+        "es": "Estado de Vimar"
+      },
       "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+        "en": "Web server connection, device count and a refresh button.",
+        "fr": "Connexion au serveur web, nombre d'appareils et bouton de rafraîchissement.",
+        "de": "Webserver-Verbindung, Geräteanzahl und Aktualisieren-Schaltfläche.",
+        "es": "Conexión al servidor web, número de dispositivos y botón de actualización."
       },
       "icon": "activity",
       "action_timeout_seconds": 15

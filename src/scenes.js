@@ -1,41 +1,61 @@
 // -----------------------------------------------------------------------------
-// Scene actions (SDK v0.14+, Gladys 5.1+).
-//
-// A scene action is an OPERATION a scene author places in a scene, with
-// parameters and a result: "identify this device", "take a snapshot", "clean
-// these rooms". Each one is declared in the manifest `scene_actions` field
-// (key, label, `fields` in the config_schema grammar, scalar `outputs`) and
-// handled here, keyed by that same `key`; index.js registers every entry with
-// `gladys.onSceneAction(key, ...)`.
-//
-// Scene TRIGGERS are the other direction ("this happened"): they are fired by
-// the device that observes the event, see src/devices/motionSensor.js.
-//
-// The rules that matter:
-//   - `fields` arrive RESOLVED: scene variables substituted, defaults applied,
-//     validated by the core; a `"source": "devices"` field is the chosen
-//     device external_id;
-//   - resolve an object of the declared `outputs` (scalars only), readable by
-//     the following actions of the scene, or `undefined` for none. Keys not
-//     declared in the manifest are dropped by the core;
-//   - throwing fails THIS action only: the scene logs it and continues. A
-//     scene action is never a condition: return an output and let the scene
-//     author gate on it;
-//   - never fire a scene event as a consequence of a received action: a scene
-//     bound to that event would loop through the integration.
+// Scene actions, declared in the manifest `scene_actions` and registered by
+// index.js with `gladys.onSceneAction(key, ...)`. Fields arrive resolved; a
+// returned object holds the declared scalar `outputs`; a throw fails THIS
+// action only. Never fire a scene event as a consequence of an action (a
+// scene bound to it would loop): reads asked here are `silent`.
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
-import { signalDevice } from './devices/index.js';
+import { FEATURE, KINDS } from './devices/kinds.js';
 
 const logger = createLogger({ name: 'scenes' });
 
+// Gladys shutter state values.
+const SHUTTER_VALUES = { open: 1, close: 0, stop: -1 };
+
+// Run a command on the feature `suffix` of the chosen device.
+async function commandFeature(gladys, { hub, config }, externalId, suffix, value) {
+  const object = hub.findObject(gladys, externalId);
+  const def = object && KINDS[object.kindKey].features.find((f) => f.suffix === suffix);
+  if (!def) {
+    throw new Error(`This device does not support "${suffix}"`);
+  }
+  const ids = gladys.externalIds(object.kindKey, object.id);
+  await hub.command(
+    gladys,
+    config,
+    { external_id: ids.device },
+    { external_id: ids.feature(suffix) },
+    value,
+  );
+}
+
 export const SCENE_ACTIONS = {
-  // The ack is awaited under the action's `timeout_seconds` (15 s in the
-  // manifest), counted from the moment the scene reaches the action.
-  async identify_device(gladys, { fields, config }) {
-    logger.info(`Scene action identify_device <- ${fields.device}`);
-    const signalled = await signalDevice(gladys, fields.device, config);
-    return { signalled };
+  async set_power(gladys, { fields, config, hub }) {
+    logger.info(`Scene action set_power <- ${fields.device} ${fields.state}`);
+    await commandFeature(
+      gladys,
+      { hub, config },
+      fields.device,
+      FEATURE.ON_OFF,
+      fields.state === 'on' ? 1 : 0,
+    );
+    return { done: true };
+  },
+
+  async move_shutter(gladys, { fields, config, hub }) {
+    logger.info(`Scene action move_shutter <- ${fields.device} ${fields.movement}`);
+    const value = SHUTTER_VALUES[fields.movement];
+    if (value === undefined) {
+      throw new Error(`Unknown movement "${fields.movement}"`);
+    }
+    await commandFeature(gladys, { hub, config }, fields.device, FEATURE.SHUTTER, value);
+    return { done: true };
+  },
+
+  async refresh_states(gladys, { config, hub }) {
+    logger.info('Scene action refresh_states');
+    return { devices_updated: await hub.refresh(gladys, config, { silent: true }) };
   },
 };

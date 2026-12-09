@@ -1,153 +1,196 @@
 // -----------------------------------------------------------------------------
-// Device registry.
+// Device registry: the Vimar objects found on the web server, published to
+// Gladys, kept in sync by polling, and commanded.
 //
-// Add or remove device types here. Each device lives in its own file and
-// exposes the same shape:
-//   - key                        : short identifier (used in logs)
-//   - deviceExternalId(gladys)   : the device external_id (for dispatch)
-//   - buildDevice(gladys, config): the discovery payload sent to Gladys. Every
-//     feature carries `name`, `min`, `max`, `read_only` and `has_feedback`,
-//     even a text or image one (min: 0, max: 0): see switchDevice.js
-//   - onPoll(gladys, config)      (optional): periodic read, for a device
-//     published with a `poll_frequency` (see createPoller below)
-//   - onSetValue(gladys, {...})   (optional): run a user command
-//   - onGetImage(gladys, {...})   (optional): fresh camera capture, resolved
-//     as an `image/jpg;base64,...` string (cameras only)
-//   - startPush(gladys, config)   (optional): subscribe to a real-time stream
-//   - transport(gladys, config)   (optional): effective transport of the
-//     device, shown as a badge in Gladys. Either a plain string ('local' |
-//     'cloud' | 'unreachable') or an object `{ transport, degraded, message }`
-//     to also flag the "works, but not nominal" state (orange dot + tooltip)
-//   - identify(gladys, {...})     (optional): make the physical device signal
-//     itself (blink...), used by the `identify` manifest action
-//   - actions                     (optional): manifest action handlers, keyed
-//     by the action `key` declared in gladys-assistant-integration.json
-//   - sceneTriggers               (optional): keys of the manifest
-//     `scene_triggers` the device fires with `gladys.publishSceneEvent`
+// Devices are DYNAMIC (what the installation holds), so, unlike a fixed
+// catalogue, they live in a Hub instance built at runtime. The external id of
+// a device is built from the Vimar object id (stable on the installation),
+// never from its name: the user can rename it freely.
 // -----------------------------------------------------------------------------
 
 import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { weatherStation } from './weatherStation.js';
-import { switchDevice } from './switchDevice.js';
-import { light } from './light.js';
-import { plug } from './plug.js';
-import { motionSensor } from './motionSensor.js';
-import { camera } from './camera.js';
+import { isConfigured } from '../config.js';
+import { VimarClient } from '../vimar/client.js';
+import { KINDS, kindOfVimarType } from './kinds.js';
 
-export const DEVICE_BLUEPRINTS = [weatherStation, switchDevice, light, plug, motionSensor, camera];
-
-// Every scene trigger key the devices fire: each one must be declared in the
-// manifest `scene_triggers` field, or the core answers 404 (see the tests).
-export const SCENE_TRIGGER_KEYS = DEVICE_BLUEPRINTS.flatMap((bp) => bp.sceneTriggers ?? []);
-
-/**
- * Build the discovery payload for Gladys (all devices).
- */
-export function buildDiscoveredDevices(gladys, config) {
-  return DEVICE_BLUEPRINTS.map((bp) => bp.buildDevice(gladys, config));
-}
-
-/**
- * Find the blueprint that owns a given device, from its external_id
- * (used to route onPoll / onSetValue / onGetImage to the right device).
- */
-export function findBlueprintByDevice(gladys, device) {
-  return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
-}
+// Keys of the manifest `scene_triggers`.
+export const DEVICE_CHANGED_TRIGGER = 'device_changed';
+export const CONNECTION_LOST_TRIGGER = 'connection_lost';
+export const CONNECTION_RESTORED_TRIGGER = 'connection_restored';
+export const SCENE_TRIGGER_KEYS = [
+  DEVICE_CHANGED_TRIGGER,
+  CONNECTION_LOST_TRIGGER,
+  CONNECTION_RESTORED_TRIGGER,
+];
 
 // Gladys' poll ticks drift by a few milliseconds: a read due within the next
-// half-minute runs now, so a 300 s interval does not slip to 360 s.
+// half-minute runs now.
 const POLL_TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
 
-/**
- * Create the `onPoll` dispatcher: route the poll to the owner blueprint, at
- * the refresh interval the user chose (`poll_frequency` config, in seconds).
- *
- * Gladys polls a device at a fixed pace, read once when the device is
- * created and at most once a minute (DEVICE_POLL_FREQUENCIES). The polled
- * devices declare that minute, and the slower interval of the config is
- * applied here by skipping the polls in between: the user can change it at
- * any time, without re-creating the devices.
- *
- * Resolves `true` when the device was read, `false` when the poll was
- * skipped. A read that throws is retried at the next poll.
- */
-export function createPoller() {
-  const lastReads = new Map();
-  return async function pollDevice(gladys, device, config) {
-    const blueprint = findBlueprintByDevice(gladys, device);
-    if (!blueprint || typeof blueprint.onPoll !== 'function') {
+export class Hub {
+  constructor({ createClient = (config) => new VimarClient(config) } = {}) {
+    this.createClient = createClient;
+    this.client = null;
+    this.clientKey = null;
+    // Vimar object id -> { id, name, type, kindKey }
+    this.objects = new Map();
+    // Vimar object id -> last { featureSuffix: value } published
+    this.known = new Map();
+    // null until the first attempt, then true / false
+    this.connected = null;
+    this.lastRead = 0;
+  }
+
+  /** The client for the current settings (rebuilt when they change). */
+  clientFor(config) {
+    const key = JSON.stringify([config.host, config.port, config.username, config.password]);
+    if (key !== this.clientKey) {
+      this.client = this.createClient(config);
+      this.clientKey = key;
+      this.lastRead = 0;
+    }
+    return this.client;
+  }
+
+  /** Read the object list of the web server. Throws when unreachable. */
+  async discover(config) {
+    const found = await this.clientFor(config).listObjects();
+    this.objects = new Map();
+    for (const object of found) {
+      const match = kindOfVimarType(object.type);
+      if (match) {
+        this.objects.set(object.id, { ...object, kindKey: match[0] });
+      }
+    }
+    return [...this.objects.values()];
+  }
+
+  buildDiscoveredDevices(gladys) {
+    return [...this.objects.values()].map((object) => {
+      const ids = gladys.externalIds(object.kindKey, object.id);
+      return {
+        name: object.name,
+        external_id: ids.device,
+        // Gladys polls once a minute at most; the config interval is applied
+        // by `poll`.
+        poll_frequency: DEVICE_POLL_FREQUENCIES.EVERY_MINUTES,
+        features: KINDS[object.kindKey].features.map(({ suffix, ...feature }) => ({
+          ...feature,
+          external_id: ids.feature(suffix),
+          keep_history: true,
+        })),
+      };
+    });
+  }
+
+  /** The Vimar object behind a Gladys device external_id. */
+  findObject(gladys, deviceExternalId) {
+    return [...this.objects.values()].find(
+      (object) => gladys.externalIds(object.kindKey, object.id).device === deviceExternalId,
+    );
+  }
+
+  /**
+   * Read every state, publish it, and (unless `silent`) fire `device_changed`
+   * for each value that moved since the previous read. `silent` is for reads
+   * a scene asked for: a scene must never fire an event as a consequence of
+   * its own action.
+   * Resolves the number of devices updated; throws when unreachable.
+   */
+  async refresh(gladys, config, { silent = false } = {}) {
+    let states;
+    try {
+      states = await this.clientFor(config).readStates();
+    } catch (err) {
+      await this.setConnected(gladys, false);
+      throw err;
+    }
+    await this.setConnected(gladys, true, silent);
+    this.lastRead = Date.now();
+    let updated = 0;
+    for (const object of this.objects.values()) {
+      const values = states.get(object.id);
+      if (!values) {
+        continue;
+      }
+      const ids = gladys.externalIds(object.kindKey, object.id);
+      const next = KINDS[object.kindKey].read(values);
+      const previous = this.known.get(object.id);
+      for (const [suffix, value] of Object.entries(next)) {
+        await gladys.publishState(ids.feature(suffix), value);
+        if (!silent && previous && previous[suffix] !== value) {
+          await gladys.publishSceneEvent(DEVICE_CHANGED_TRIGGER, {
+            device: ids.device,
+            device_name: object.name,
+            value,
+          });
+        }
+      }
+      this.known.set(object.id, next);
+      updated += 1;
+    }
+    return updated;
+  }
+
+  // Report the web server availability, once per change.
+  async setConnected(gladys, connected, silent = false) {
+    if (this.connected === connected) {
+      return;
+    }
+    const wasKnown = this.connected !== null;
+    this.connected = connected;
+    await gladys.setConnectionStatus(
+      connected,
+      connected
+        ? undefined
+        : {
+            en: 'The Vimar web server does not answer.',
+            fr: 'Le serveur web Vimar ne répond pas.',
+            de: 'Der Vimar-Webserver antwortet nicht.',
+            es: 'El servidor web de Vimar no responde.',
+          },
+    );
+    if (wasKnown && !silent) {
+      await gladys.publishSceneEvent(
+        connected ? CONNECTION_RESTORED_TRIGGER : CONNECTION_LOST_TRIGGER,
+        {},
+      );
+    }
+  }
+
+  /**
+   * `onPoll` dispatcher: one read serves every device, at the interval the
+   * user chose. Resolves true when a read ran.
+   */
+  async poll(gladys, config) {
+    if (!isConfigured(config)) {
       return false;
     }
-    const now = Date.now();
-    const lastRead = lastReads.get(device.external_id);
-    if (
-      lastRead !== undefined &&
-      now - lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS
-    ) {
+    if (Date.now() - this.lastRead < config.poll_frequency * 1000 - POLL_TOLERANCE_MS) {
       return false;
     }
-    await blueprint.onPoll(gladys, config);
-    lastReads.set(device.external_id, now);
+    await this.refresh(gladys, config);
     return true;
-  };
-}
-
-/**
- * Build the `publishTransports` payload: one entry per blueprint that reports
- * its effective transport (dual-channel devices). Devices with a single,
- * obvious channel simply do not implement `transport()`.
- *
- * A blueprint returns either a plain transport string, or an object
- * `{ transport, degraded, message }` when it needs to flag a degraded state
- * (SDK v0.7+): "it works, but not in the nominal mode" — e.g. local preferred
- * but refused, falling back to cloud. Entries WITHOUT `degraded` clear a
- * previously published degraded state, so nominal blueprints have nothing
- * special to do.
- */
-export function buildTransportEntries(gladys, config) {
-  return DEVICE_BLUEPRINTS.filter((bp) => typeof bp.transport === 'function').map((bp) => {
-    const reported = bp.transport(gladys, config);
-    const entry = typeof reported === 'string' ? { transport: reported } : reported;
-    return { external_id: bp.deviceExternalId(gladys), ...entry };
-  });
-}
-
-/**
- * Make a device signal itself (blink...) so the user can spot it among
- * identical hardware. Resolves `false` when the device has no way to.
- *
- * Written once, reached from three surfaces: the `identify` manifest action
- * (Configuration screen), the `identify_device` scene action (src/scenes.js)
- * and the button of the `demo_status` dashboard widget (src/widgets.js).
- */
-export async function signalDevice(gladys, externalId, config) {
-  const blueprint = findBlueprintByDevice(gladys, { external_id: externalId });
-  if (!blueprint || typeof blueprint.identify !== 'function') {
-    return false;
   }
-  await blueprint.identify(gladys, { config });
-  return true;
-}
 
-/**
- * Handler of the `identify` manifest action: make the chosen device signal
- * itself, and say so under the button.
- *
- * `externalId` comes from the action's dynamic select (`"source": "devices"`
- * in the manifest): the Configuration screen populates the options with the
- * integration's OWN created devices (label = device name, value =
- * external_id), so the user never copies an identifier by hand.
- */
-export async function identifyDevice(gladys, externalId, config) {
-  if (!(await signalDevice(gladys, externalId, config))) {
-    return {
-      en: 'This device has no way to signal itself.',
-      fr: 'Cet appareil ne peut pas se signaler.',
-    };
+  /** Run a Gladys command on a Vimar object, then publish the new value. */
+  async command(gladys, config, device, feature, value) {
+    const object = this.findObject(gladys, device.external_id);
+    if (!object) {
+      throw new Error(`Unknown device ${device.external_id}`);
+    }
+    const ids = gladys.externalIds(object.kindKey, object.id);
+    const kind = KINDS[object.kindKey];
+    const def = kind.features.find((f) => ids.feature(f.suffix) === feature.external_id);
+    if (!def) {
+      throw new Error(`Unknown feature ${feature.external_id}`);
+    }
+    const [statusName, vimarValue] = kind.write(def.suffix, value);
+    await this.clientFor(config).setValue(object.id, statusName, vimarValue);
+    if (def.has_feedback) {
+      await gladys.publishState(feature.external_id, value);
+      // Remember it: the next poll must not report our own command as a change.
+      this.known.set(object.id, { ...this.known.get(object.id), [def.suffix]: value });
+    }
   }
-  return {
-    en: 'Look around: the device is signalling itself.',
-    fr: "Regardez autour de vous : l'appareil se signale.",
-  };
 }
